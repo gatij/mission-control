@@ -1,0 +1,47 @@
+# Build artifacts
+*.log
+*.tmp
+tmp/
+.tmp/
+
+# Development files
+.git/
+.gitignore
+.vscode/
+.idea/
+*.md
+docs/
+README.md
+
+# Test files
+*_test.go
+test/
+tests/
+testdata/
+
+# Scripts and tools
+scripts/
+deployments/
+pkg/
+
+# Environment files
+.env*
+*.env
+
+# Docker files
+Dockerfile*
+docker-compose*.yml
+.dockerignore
+
+# Go build cache
+go.sum.bak
+vendor/
+
+# MacOS
+.DS_Store
+
+# Windows
+Thumbs.db
+
+# Linux
+*~

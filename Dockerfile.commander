@@ -1,0 +1,50 @@
+# Multi-stage build for Mission Control Commander Service
+FROM golang:1.21-alpine AS builder
+
+# Install ca-certificates for HTTPS requests
+RUN apk --no-cache add ca-certificates git
+
+# Set working directory
+WORKDIR /app
+
+# Copy go mod files first for better caching
+COPY go.mod go.sum ./
+
+# Download dependencies
+RUN go mod download && go mod verify
+
+# Copy source code
+COPY . .
+
+# Verify module and build the commander service
+RUN go mod tidy && \
+    CGO_ENABLED=0 GOOS=linux go build -v -o commander ./cmd/commander
+
+# Final stage - minimal runtime image
+FROM alpine:latest
+
+# Install ca-certificates and create non-root user
+RUN apk --no-cache add ca-certificates tzdata && \
+    addgroup -g 1001 -S appgroup && \
+    adduser -u 1001 -S appuser -G appgroup
+
+WORKDIR /root/
+
+# Copy the binary from builder stage
+COPY --from=builder /app/commander .
+
+# Change ownership to non-root user
+RUN chown appuser:appgroup commander
+
+# Switch to non-root user
+USER appuser
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+  CMD wget --no-verbose --tries=1 --spider http://localhost:8080/health || exit 1
+
+# Expose port
+EXPOSE 8080
+
+# Run the commander service
+CMD ["./commander"]

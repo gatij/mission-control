@@ -1,0 +1,48 @@
+# Multi-stage build for Mission Control Soldier Worker
+FROM golang:1.21-alpine AS builder
+
+# Install ca-certificates for HTTPS requests
+RUN apk --no-cache add ca-certificates git
+
+# Set working directory
+WORKDIR /app
+
+# Copy go mod files first for better caching
+COPY go.mod go.sum ./
+
+# Download dependencies
+RUN go mod download && go mod verify
+
+# Copy source code
+COPY . .
+
+# Verify module and build the soldier worker
+RUN go mod tidy && \
+    CGO_ENABLED=0 GOOS=linux go build -v -o soldier ./cmd/soldier
+
+# Final stage - minimal runtime image
+FROM alpine:latest
+
+# Install ca-certificates and create non-root user
+RUN apk --no-cache add ca-certificates tzdata && \
+    addgroup -g 1001 -S appgroup && \
+    adduser -u 1001 -S appuser -G appgroup
+
+WORKDIR /root/
+
+# Copy the binary from builder stage
+COPY --from=builder /app/soldier .
+
+# Change ownership to non-root user
+RUN chown appuser:appgroup soldier
+
+# Switch to non-root user
+USER appuser
+
+# Set environment variables for soldier configuration
+ENV WORKER_POOL_SIZE=10
+ENV SERVICE_NAME=soldier
+ENV ENVIRONMENT=prod
+
+# Run the soldier worker
+CMD ["./soldier"]
